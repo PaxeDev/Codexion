@@ -6,7 +6,7 @@
 /*   By: olpachec <olpachec@student.42vienna.com>   +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/16 12:45:50 by olpachec          #+#    #+#             */
-/*   Updated: 2026/11/16 18:31:26 by olpachec         ###   ########.fr       */
+/*   Updated: 2026/11/17 15:08:00 by olpachec         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 #ifndef CODEXION_H
@@ -18,12 +18,14 @@
 # include <limits.h>
 # include <string.h>
 # include <stdio.h>
+# include <sys/time.h>
+# include <unistd.h>
 
-/*Represent a It depicts a coder standing in line
+/*It depicts a coder standing in line
 	to request a specific dongle.*/
 typedef struct s_heap_node
 {
-	int					coder_id;
+	size_t				coder_id;
 	long				priority;
 	long				arrival_seq;
 }						t_heap_node;
@@ -32,16 +34,17 @@ typedef struct s_heap_node
 typedef struct s_heap
 {
 	t_heap_node	*nodes;
-	int			size;
-	int			capacity;
+	size_t		size;
+	size_t		capacity;
 }				t_heap;
 
 /*Model each physical USB dongle. There are as many as there are coders.*/
 typedef struct s_dongle
 {
-	int				id;
+	size_t			id;
 	bool			is_taken;
 	long			available_at;
+	long			next_seq;
 	pthread_mutex_t	mutex;
 	pthread_cond_t	cond;
 	t_heap			wait_queue;
@@ -52,7 +55,7 @@ typedef struct s_sim	t_sim;
 /* Represents a coder thread; links shared dongles and root simulation */
 typedef struct s_coder
 {
-	int				id;
+	size_t			id;
 	pthread_t		thread;
 	t_dongle		*left_dongle;
 	t_dongle		*right_dongle;
@@ -70,7 +73,7 @@ typedef enum e_scheduler
 
 typedef struct s_sim
 {
-	int				num_coders;
+	size_t			num_coders;
 	long			time_to_burnout;
 	long			time_to_compile;
 	long			time_to_debug;
@@ -85,4 +88,17 @@ typedef struct s_sim
 	t_dongle		*dongles;
 	t_coder			*coders;
 }					t_sim;
+
+bool	parse_args(int argc, char **argv, t_sim *sim);
+long	get_time_ms(void);
+bool	is_sim_stopped(t_sim *sim);
+void	set_sim_stopped(t_sim *sim);
+void	precise_usleep(long duration_ms, t_sim *sim);
+void	print_status(t_coder *coder, const char *status, bool is_burnout);
+bool	heap_push(t_heap *heap, t_heap_node node);
+bool	heap_pop(t_heap *heap, t_heap_node *out);
+void	release_dongle(t_dongle *dongle, long cooldown);
+bool	take_dongle(t_coder *coder, t_dongle *dongle);
+void	*coder_routine(void *arg);
+void	*monitor_routine(void *arg);
 #endif
