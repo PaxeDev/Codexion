@@ -44,7 +44,6 @@ typedef struct s_dongle
 	size_t			id;
 	bool			is_taken;
 	long			available_at;
-	long			next_seq;
 	pthread_mutex_t	mutex;
 	pthread_cond_t	cond;
 	t_heap			wait_queue;
@@ -81,8 +80,10 @@ typedef struct s_sim
 	int				must_compile;
 	long			cooldown;
 	long			start_time;
+	long			next_seq;
 	t_scheduler		scheduler;
 	bool			is_stopped;
+	pthread_mutex_t	seq_mutex;
 	pthread_mutex_t	stop_mutex;
 	pthread_mutex_t	log_mutex;
 	t_dongle		*dongles;
@@ -96,9 +97,9 @@ void	set_sim_stopped(t_sim *sim);
 void	precise_usleep(long duration_ms, t_sim *sim);
 void	print_status(t_coder *coder, const char *status, bool is_burnout);
 bool	heap_push(t_heap *heap, t_heap_node node);
-bool	heap_pop(t_heap *heap, t_heap_node *out);
+bool	heap_remove_coder(t_heap *heap, size_t coder_id);
 void	release_dongle(t_dongle *dongle, long cooldown);
-bool	take_dongle(t_coder *coder, t_dongle *dongle);
+bool	acquire_both_dongles(t_coder *coder, t_heap_node req);
 void	*coder_routine(void *arg);
 void	*monitor_routine(void *arg);
 #endif

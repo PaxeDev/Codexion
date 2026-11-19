@@ -76,17 +76,23 @@ bool	heap_push(t_heap *heap, t_heap_node node)
 	return (true);
 }
 
-bool	heap_pop(t_heap *heap, t_heap_node *out)
+bool	heap_remove_coder(t_heap *heap, size_t coder_id)
 {
-	if (heap->size == 0)
+	size_t	i;
+
+	if (!heap || heap->size == 0)
 		return (false);
-	if (out)
-		*out = heap->nodes[0];
+	i = 0;
+	while (i < heap->size && heap->nodes[i].coder_id != coder_id)
+		i++;
+	if (i == heap->size)
+		return (false);
 	heap->size--;
-	if (heap->size > 0)
+	if (i < heap->size)
 	{
-		heap->nodes[0] = heap->nodes[heap->size];
-		sift_down(heap, 0);
+		heap->nodes[i] = heap->nodes[heap->size];
+		sift_up(heap, i);
+		sift_down(heap, i);
 	}
 	return (true);
 }

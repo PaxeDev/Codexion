@@ -37,6 +37,7 @@ static void	clean_up(t_sim *sim)
 	free(sim->coders);
 	pthread_mutex_destroy(&sim->stop_mutex);
 	pthread_mutex_destroy(&sim->log_mutex);
+	pthread_mutex_destroy(&sim->seq_mutex);
 }
 
 static bool	init_dongles(t_sim *sim)
@@ -52,8 +53,8 @@ static bool	init_dongles(t_sim *sim)
 	{
 		sim->dongles[i].id = i;
 		sim->dongles[i].wait_queue.capacity = sim->num_coders;
-		sim->dongles[i].wait_queue.nodes = malloc(sizeof(t_heap_node)
-				* sim->num_coders);
+		sim->dongles[i].wait_queue.nodes = malloc(sizeof(
+					t_heap_node) * sim->num_coders);
 		if (!sim->dongles[i].wait_queue.nodes)
 			return (false);
 		pthread_mutex_init(&sim->dongles[i].mutex, NULL);
@@ -69,6 +70,7 @@ static bool	init_sim(t_sim *sim)
 
 	pthread_mutex_init(&sim->stop_mutex, NULL);
 	pthread_mutex_init(&sim->log_mutex, NULL);
+	pthread_mutex_init(&sim->seq_mutex, NULL);
 	if (!init_dongles(sim))
 		return (false);
 	sim->coders = malloc(sizeof(t_coder) * sim->num_coders);

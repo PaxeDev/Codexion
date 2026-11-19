@@ -91,11 +91,11 @@ static bool	fill_sim_values(char **argv, t_sim *sim)
 	}
 	sim->num_coders = parse_number(argv[1], INT_MAX, &error);
 	sim->must_compile = parse_number(argv[6], INT_MAX, &error);
-	sim->time_to_burnout = parse_number(argv[2], LONG_MAX, &error);
-	sim->time_to_compile = parse_number(argv[3], LONG_MAX, &error);
-	sim->time_to_debug = parse_number(argv[4], LONG_MAX, &error);
-	sim->time_to_refactor = parse_number(argv[5], LONG_MAX, &error);
-	sim->cooldown = parse_number(argv[7], LONG_MAX, &error);
+	sim->time_to_burnout = parse_number(argv[2], INT_MAX, &error);
+	sim->time_to_compile = parse_number(argv[3], INT_MAX, &error);
+	sim->time_to_debug = parse_number(argv[4], INT_MAX, &error);
+	sim->time_to_refactor = parse_number(argv[5], INT_MAX, &error);
+	sim->cooldown = parse_number(argv[7], INT_MAX, &error);
 	if (error || !parse_scheduler(argv[8], &sim->scheduler))
 		return (false);
 	return (true);
