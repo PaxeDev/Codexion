@@ -21,6 +21,9 @@
 # include <sys/time.h>
 # include <unistd.h>
 
+typedef struct s_sim	t_sim;
+typedef struct s_dongle	t_dongle;
+
 /*It depicts a coder standing in line
 	to request a specific dongle.*/
 typedef struct s_heap_node
@@ -28,6 +31,7 @@ typedef struct s_heap_node
 	size_t				coder_id;
 	long				priority;
 	long				arrival_seq;
+	struct s_dongle		*paired_dongle;
 }						t_heap_node;
 
 /*Manages the set of records (t_heap_node) waiting for a dongle.*/
@@ -48,8 +52,6 @@ typedef struct s_dongle
 	pthread_cond_t	cond;
 	t_heap			wait_queue;
 }					t_dongle;
-
-typedef struct s_sim	t_sim;
 
 /* Represents a coder thread; links shared dongles and root simulation */
 typedef struct s_coder

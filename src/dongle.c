@@ -72,7 +72,6 @@ static void	lock_neighborhood(t_coder *coder, t_dongle *skip, bool lock)
 
 static bool	is_dongle_ready(t_coder *coder, t_dongle *d, long now)
 {
-	t_coder		*other;
 	t_dongle	*other_d;
 	long		my_prio;
 
@@ -88,10 +87,7 @@ static bool	is_dongle_ready(t_coder *coder, t_dongle *d, long now)
 		if (d->wait_queue.nodes[0].priority < my_prio)
 			return (false);
 	}
-	other = &coder->sim->coders[d->wait_queue.nodes[0].coder_id - 1];
-	other_d = other->left_dongle;
-	if (other_d == d)
-		other_d = other->right_dongle;
+	other_d = d->wait_queue.nodes[0].paired_dongle;
 	return (other_d->is_taken || now < other_d->available_at);
 }
 
@@ -123,7 +119,9 @@ bool	acquire_both_dongles(t_coder *coder, t_heap_node req)
 	long	now;
 
 	lock_neighborhood(coder, NULL, true);
+	req.paired_dongle = coder->right_dongle;
 	heap_push(&coder->left_dongle->wait_queue, req);
+	req.paired_dongle = coder->left_dongle;
 	heap_push(&coder->right_dongle->wait_queue, req);
 	while (!is_sim_stopped(coder->sim))
 	{
