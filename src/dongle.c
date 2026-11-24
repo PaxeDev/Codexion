@@ -6,7 +6,7 @@
 /*   By: olpachec <olpachec@student.42vienna.com>   +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/16 12:45:42 by olpachec          #+#    #+#             */
-/*   Updated: 2026/11/19 16:38:03 by olpachec         ###   ########.fr       */
+/*   Updated: 2026/11/23 16:27:53 by olpachec         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -21,30 +21,6 @@ void	release_dongle(t_dongle *dongle, long cooldown)
 	pthread_mutex_unlock(&dongle->mutex);
 }
 
-// static t_heap_node	make_request_node(t_coder *coder, t_dongle *dongle)
-// {
-// 	t_heap_node	node;
-
-// 	node.coder_id = coder->id;
-// 	node.arrival_seq = dongle->next_seq++;
-// 	if (coder->sim->scheduler == CDX_FIFO)
-// 		node.priority = node.arrival_seq;
-// 	if (coder->sim->scheduler == CDX_EDF)
-// 	{
-// 		pthread_mutex_lock(&coder->state_mutex);
-// 		node.priority = coder->last_compile_start
-// 			+ coder->sim->time_to_burnout;
-// 		pthread_mutex_unlock(&coder->state_mutex);
-// 	}
-// 	return (node);
-// }
-
-// static void	wait_dongle_turn(t_coder *coder, t_dongle *dongle)
-// {
-// 	while (!is_sim_stopped(coder->sim) && (dongle->is_taken
-// 			|| dongle->wait_queue.nodes[0].coder_id != coder->id))
-// 		pthread_cond_wait(&dongle->cond, &dongle->mutex);
-// }
 static void	lock_neighborhood(t_coder *coder, t_dongle *skip, bool lock)
 {
 	size_t		i;
@@ -70,53 +46,47 @@ static void	lock_neighborhood(t_coder *coder, t_dongle *skip, bool lock)
 	}
 }
 
-static bool	is_dongle_ready(t_coder *coder, t_dongle *d, long now)
+static bool	is_dongle_ready(t_coder *coder, t_dongle *d,
+				long now, t_heap_node req)
 {
 	t_dongle	*other_d;
-	long		my_prio;
 
-	if (d->is_taken || now < d->available_at || d->wait_queue.size == 0)
+	if (d->is_taken || now < d->available_at)
 		return (false);
-	if (d->wait_queue.nodes[0].coder_id == coder->id)
+	if (d->wait_queue.size == 0
+		|| d->wait_queue.nodes[0].coder_id == coder->id)
 		return (true);
-	if (coder->sim->scheduler == CDX_EDF)
-	{
-		pthread_mutex_lock(&coder->state_mutex);
-		my_prio = coder->last_compile_start + coder->sim->time_to_burnout;
-		pthread_mutex_unlock(&coder->state_mutex);
-		if (d->wait_queue.nodes[0].priority < my_prio)
-			return (false);
-	}
+	if (d->wait_queue.nodes[0].priority < req.priority)
+		return (false);
 	other_d = d->wait_queue.nodes[0].paired_dongle;
 	return (other_d->is_taken || now < other_d->available_at);
 }
 
-static void	wait_on_dongle(t_coder *coder, long now)
+static void	wait_on_dongle(t_coder *coder, long now, t_heap_node req)
 {
-	t_dongle	*hold;
-	long		wait_ms;
+	t_dongle		*hold;
+	struct timespec	ts;
 
 	hold = coder->left_dongle;
-	if (is_dongle_ready(coder, hold, now))
+	if (is_dongle_ready(coder, hold, now, req))
 		hold = coder->right_dongle;
 	lock_neighborhood(coder, hold, false);
 	if (!hold->is_taken && now < hold->available_at)
 	{
-		wait_ms = hold->available_at - now;
-		pthread_mutex_unlock(&hold->mutex);
-		precise_usleep(wait_ms, coder->sim);
+		ts.tv_sec = hold->available_at / 1000;
+		ts.tv_nsec = (hold->available_at % 1000) * 1000000L;
+		pthread_cond_timedwait(&hold->cond, &hold->mutex, &ts);
 	}
 	else
-	{
 		pthread_cond_wait(&hold->cond, &hold->mutex);
-		pthread_mutex_unlock(&hold->mutex);
-	}
+	pthread_mutex_unlock(&hold->mutex);
 	lock_neighborhood(coder, NULL, true);
 }
 
 bool	acquire_both_dongles(t_coder *coder, t_heap_node req)
 {
 	long	now;
+	bool	active;
 
 	lock_neighborhood(coder, NULL, true);
 	req.paired_dongle = coder->right_dongle;
@@ -126,45 +96,18 @@ bool	acquire_both_dongles(t_coder *coder, t_heap_node req)
 	while (!is_sim_stopped(coder->sim))
 	{
 		now = get_time_ms();
-		if (is_dongle_ready(coder, coder->left_dongle, now)
-			&& is_dongle_ready(coder, coder->right_dongle, now))
+		if (is_dongle_ready(coder, coder->left_dongle, now, req)
+			&& is_dongle_ready(coder, coder->right_dongle, now, req))
 			break ;
-		wait_on_dongle(coder, now);
+		wait_on_dongle(coder, now, req);
 	}
 	heap_remove_coder(&coder->left_dongle->wait_queue, coder->id);
 	heap_remove_coder(&coder->right_dongle->wait_queue, coder->id);
-	if (!is_sim_stopped(coder->sim))
-	{
+	active = !is_sim_stopped(coder->sim);
+	if (active)
 		coder->left_dongle->is_taken = true;
+	if (active)
 		coder->right_dongle->is_taken = true;
-	}
 	lock_neighborhood(coder, NULL, false);
-	return (!is_sim_stopped(coder->sim));
+	return (active);
 }
-
-// bool	take_dongle(t_coder *coder, t_dongle *dongle)
-// {
-// 	long	wait_ms;
-
-// 	if (is_sim_stopped(coder->sim))
-// 		return (false);
-// 	pthread_mutex_lock(&dongle->mutex);
-// 	heap_push(&dongle->wait_queue, make_request_node(coder, dongle));
-// 	wait_dongle_turn(coder, dongle);
-// 	if (is_sim_stopped(coder->sim))
-// 	{
-// 		pthread_mutex_unlock(&dongle->mutex);
-// 		return (false);
-// 	}
-// 	heap_remove_coder(&first->wait_queue, coder->id);
-// 	heap_remove_coder(&second->wait_queue, coder->id)
-// 	dongle->is_taken = true;
-// 	wait_ms = dongle->available_at - get_time_ms();
-// 	pthread_mutex_unlock(&dongle->mutex);
-// 	if (wait_ms > 0)
-// 		precise_usleep(wait_ms, coder->sim);
-// 	if (is_sim_stopped(coder->sim))
-// 		return (false);
-// 	print_status(coder, "has taken a dongle", false);
-// 	return (true);
-// }

@@ -6,7 +6,7 @@
 /*   By: olpachec <olpachec@student.42vienna.com>   +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/16 12:45:50 by olpachec          #+#    #+#             */
-/*   Updated: 2026/11/17 15:08:00 by olpachec         ###   ########.fr       */
+/*   Updated: 2026/11/23 15:52:56 by olpachec         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 #ifndef CODEXION_H
@@ -20,6 +20,7 @@
 # include <stdio.h>
 # include <sys/time.h>
 # include <unistd.h>
+# include <time.h>
 
 typedef struct s_sim	t_sim;
 typedef struct s_dongle	t_dongle;
@@ -46,6 +47,7 @@ typedef struct s_heap
 typedef struct s_dongle
 {
 	size_t			id;
+	int				ready;
 	bool			is_taken;
 	long			available_at;
 	pthread_mutex_t	mutex;
@@ -57,6 +59,7 @@ typedef struct s_dongle
 typedef struct s_coder
 {
 	size_t			id;
+	int				ready;
 	pthread_t		thread;
 	t_dongle		*left_dongle;
 	t_dongle		*right_dongle;
@@ -75,6 +78,7 @@ typedef enum e_scheduler
 typedef struct s_sim
 {
 	size_t			num_coders;
+	int				mutexes_ready;
 	long			time_to_burnout;
 	long			time_to_compile;
 	long			time_to_debug;
@@ -97,11 +101,12 @@ long	get_time_ms(void);
 bool	is_sim_stopped(t_sim *sim);
 void	set_sim_stopped(t_sim *sim);
 void	precise_usleep(long duration_ms, t_sim *sim);
-void	print_status(t_coder *coder, const char *status, bool is_burnout);
+long	print_status(t_coder *coder, const char *status, bool is_burnout);
 bool	heap_push(t_heap *heap, t_heap_node node);
 bool	heap_remove_coder(t_heap *heap, size_t coder_id);
 void	release_dongle(t_dongle *dongle, long cooldown);
 bool	acquire_both_dongles(t_coder *coder, t_heap_node req);
 void	*coder_routine(void *arg);
 void	*monitor_routine(void *arg);
+void	wake_all_dongles(t_sim *sim);
 #endif

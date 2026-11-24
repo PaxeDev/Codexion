@@ -6,13 +6,13 @@
 /*   By: olpachec <olpachec@student.42vienna.com>   +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/16 12:45:33 by olpachec          #+#    #+#             */
-/*   Updated: 2026/11/18 14:21:10 by olpachec         ###   ########.fr       */
+/*   Updated: 2026/11/23 15:18:08 by olpachec         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
 #include "codexion.h"
 
-static void	wake_all_dongles(t_sim *sim)
+void	wake_all_dongles(t_sim *sim)
 {
 	size_t	i;
 
@@ -35,6 +35,7 @@ static bool	check_coder_burnout(t_coder *coder)
 	pthread_mutex_unlock(&coder->state_mutex);
 	if (elapsed >= coder->sim->time_to_burnout)
 	{
+		set_sim_stopped(coder->sim);
 		print_status(coder, "burned out", true);
 		return (true);
 	}
@@ -46,8 +47,6 @@ static bool	check_all_compiled(t_sim *sim)
 	size_t	i;
 	size_t	done;
 
-	if (sim->must_compile == -1)
-		return (false);
 	i = 0;
 	done = 0;
 	while (i < sim->num_coders)

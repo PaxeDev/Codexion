@@ -6,7 +6,7 @@
 /*   By: olpachec <olpachec@student.42vienna.com>   +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/16 12:45:22 by olpachec          #+#    #+#             */
-/*   Updated: 2026/11/17 14:49:32 by olpachec         ###   ########.fr       */
+/*   Updated: 2026/11/23 16:06:22 by olpachec         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -50,17 +50,19 @@ void	precise_usleep(long duration_ms, t_sim *sim)
 	}
 }
 
-void	print_status(t_coder *coder, const char *status, bool is_burnout)
+long	print_status(t_coder *coder, const char *status, bool is_burnout)
 {
 	long	timestamp;
 
 	pthread_mutex_lock(&coder->sim->log_mutex);
-	if (!is_sim_stopped(coder->sim))
+	if (is_sim_stopped(coder->sim) && !is_burnout)
 	{
-		if (is_burnout)
-			set_sim_stopped(coder->sim);
-		timestamp = get_time_ms() - coder->sim->start_time;
-		printf("%ld %zu %s\n", timestamp, coder->id, status);
+		pthread_mutex_unlock(&coder->sim->log_mutex);
+		return (-1);
 	}
+	timestamp = get_time_ms();
+	printf("%ld %zu %s\n", timestamp - coder->sim->start_time,
+		coder->id, status);
 	pthread_mutex_unlock(&coder->sim->log_mutex);
+	return (timestamp);
 }

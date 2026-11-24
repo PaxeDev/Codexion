@@ -6,7 +6,7 @@
 /*   By: olpachec <olpachec@student.42vienna.com>   +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/16 12:45:37 by olpachec          #+#    #+#             */
-/*   Updated: 2026/11/18 14:20:15 by olpachec         ###   ########.fr       */
+/*   Updated: 2026/11/23 16:07:27 by olpachec         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -19,25 +19,26 @@ static void	clean_up(t_sim *sim)
 	i = 0;
 	while (sim->dongles && i < sim->num_coders)
 	{
-		if (sim->dongles[i].wait_queue.nodes != NULL)
-		{
+		if (sim->dongles[i].ready >= 1)
 			pthread_mutex_destroy(&sim->dongles[i].mutex);
+		if (sim->dongles[i].ready >= 2)
 			pthread_cond_destroy(&sim->dongles[i].cond);
-			free(sim->dongles[i].wait_queue.nodes);
-		}
-		i++;
+		free(sim->dongles[i++].wait_queue.nodes);
 	}
 	free(sim->dongles);
 	i = 0;
 	while (sim->coders && i < sim->num_coders)
 	{
-		pthread_mutex_destroy(&sim->coders[i].state_mutex);
-		i++;
+		if (sim->coders[i++].ready)
+			pthread_mutex_destroy(&sim->coders[i - 1].state_mutex);
 	}
 	free(sim->coders);
-	pthread_mutex_destroy(&sim->stop_mutex);
-	pthread_mutex_destroy(&sim->log_mutex);
-	pthread_mutex_destroy(&sim->seq_mutex);
+	if (sim->mutexes_ready >= 1)
+		pthread_mutex_destroy(&sim->stop_mutex);
+	if (sim->mutexes_ready >= 2)
+		pthread_mutex_destroy(&sim->log_mutex);
+	if (sim->mutexes_ready >= 3)
+		pthread_mutex_destroy(&sim->seq_mutex);
 }
 
 static bool	init_dongles(t_sim *sim)
@@ -53,26 +54,25 @@ static bool	init_dongles(t_sim *sim)
 	{
 		sim->dongles[i].id = i;
 		sim->dongles[i].wait_queue.capacity = sim->num_coders;
-		sim->dongles[i].wait_queue.nodes = malloc(sizeof(
-					t_heap_node) * sim->num_coders);
+		sim->dongles[i].wait_queue.nodes = malloc(
+				sizeof(t_heap_node) * sim->num_coders);
 		if (!sim->dongles[i].wait_queue.nodes)
 			return (false);
-		pthread_mutex_init(&sim->dongles[i].mutex, NULL);
-		pthread_cond_init(&sim->dongles[i].cond, NULL);
+		if (pthread_mutex_init(&sim->dongles[i].mutex, NULL) != 0)
+			return (false);
+		sim->dongles[i].ready = 1;
+		if (pthread_cond_init(&sim->dongles[i].cond, NULL) != 0)
+			return (false);
+		sim->dongles[i].ready = 2;
 		i++;
 	}
 	return (true);
 }
 
-static bool	init_sim(t_sim *sim)
+static bool	init_coders(t_sim *sim)
 {
 	size_t	i;
 
-	pthread_mutex_init(&sim->stop_mutex, NULL);
-	pthread_mutex_init(&sim->log_mutex, NULL);
-	pthread_mutex_init(&sim->seq_mutex, NULL);
-	if (!init_dongles(sim))
-		return (false);
 	sim->coders = malloc(sizeof(t_coder) * sim->num_coders);
 	if (!sim->coders)
 		return (false);
@@ -83,35 +83,43 @@ static bool	init_sim(t_sim *sim)
 		sim->coders[i].id = i + 1;
 		sim->coders[i].sim = sim;
 		sim->coders[i].left_dongle = &sim->dongles[i];
-		sim->coders[i].right_dongle = &sim->dongles[(i + 1) % sim->num_coders];
-		pthread_mutex_init(&sim->coders[i].state_mutex, NULL);
+		sim->coders[i].right_dongle = &sim->dongles[(i + 1)
+			% sim->num_coders];
+		if (pthread_mutex_init(&sim->coders[i].state_mutex, NULL) != 0)
+			return (false);
+		sim->coders[i].ready = 1;
 		i++;
 	}
 	return (true);
 }
 
-static void	run_simulation(t_sim *sim)
+static bool	run_simulation(t_sim *sim)
 {
 	pthread_t	monitor;
 	size_t		i;
+	bool		ok;
 
 	sim->start_time = get_time_ms();
 	i = 0;
 	while (i < sim->num_coders)
 	{
 		sim->coders[i].last_compile_start = sim->start_time;
-		pthread_create(&sim->coders[i].thread, NULL,
-			coder_routine, &sim->coders[i]);
+		if (pthread_create(&sim->coders[i].thread, NULL,
+				coder_routine, &sim->coders[i]) != 0)
+			break ;
 		i++;
 	}
-	pthread_create(&monitor, NULL, monitor_routine, sim);
-	i = 0;
-	while (i < sim->num_coders)
-	{
-		pthread_join(sim->coders[i].thread, NULL);
-		i++;
-	}
-	pthread_join(monitor, NULL);
+	ok = (i == sim->num_coders
+			&& pthread_create(&monitor, NULL, monitor_routine, sim) == 0);
+	if (ok)
+		pthread_join(monitor, NULL);
+	else
+		set_sim_stopped(sim);
+	if (!ok)
+		wake_all_dongles(sim);
+	while (i > 0)
+		pthread_join(sim->coders[--i].thread, NULL);
+	return (ok);
 }
 
 int	main(int argc, char **argv)
@@ -121,12 +129,20 @@ int	main(int argc, char **argv)
 	memset(&sim, 0, sizeof(t_sim));
 	if (!parse_args(argc, argv, &sim))
 		return (1);
-	if (!init_sim(&sim))
+	if (pthread_mutex_init(&sim.stop_mutex, NULL) == 0)
+		sim.mutexes_ready = 1;
+	if (sim.mutexes_ready == 1
+		&& pthread_mutex_init(&sim.log_mutex, NULL) == 0)
+		sim.mutexes_ready = 2;
+	if (sim.mutexes_ready == 2
+		&& pthread_mutex_init(&sim.seq_mutex, NULL) == 0)
+		sim.mutexes_ready = 3;
+	if (sim.mutexes_ready < 3 || !init_dongles(&sim)
+		|| !init_coders(&sim) || !run_simulation(&sim))
 	{
 		clean_up(&sim);
 		return (1);
 	}
-	run_simulation(&sim);
 	clean_up(&sim);
 	return (0);
 }
