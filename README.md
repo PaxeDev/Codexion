@@ -85,10 +85,10 @@ Each coder runs in its own POSIX thread (`pthread_create`), coordinated by a ded
   Because `is_dongle_ready` inspects the availability (`is_taken` and `available_at`) of a competing neighbor's `paired_dongle` before taking a resource, a coder locks up to four adjacent dongles (its two own dongles plus the two outer dongles of its immediate neighbors) in strictly ascending index order. This guarantees atomic, race-free inspection of neighbor states across the ring.
 - **Per-Coder State Mutex (`coder->state_mutex`):**
   Protects `last_compile_start` and `compile_count`. Coder threads update these fields when starting and finishing compilation, while `monitor_routine` reads them concurrently to check burnout deadlines and completion targets.
-- **Global Sequence & Control Mutexes (`seq_mutex`, `stop_mutex`, `print_mutex`):**
+- **Global Sequence & Control Mutexes (`seq_mutex`, `stop_mutex`, `log_mutex`):**
   - `seq_mutex`: Protects `next_seq` to assign monotonically increasing arrival timestamps for FIFO tie-breaking.
   - `stop_mutex`: Protects the global `is_stopped` flag queried via `is_sim_stopped`.
-  - `print_mutex`: Serializes stdout logging in `print_status` and verifies `is_stopped` under the same lock so no status line is ever printed after a burnout or simulation completion.
+  - `log_mutex`: Serializes stdout logging in `print_status` and verifies `is_stopped` under the same lock so no status line is ever printed after a burnout or simulation completion.
 
 ## Resources
 
