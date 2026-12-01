@@ -8,7 +8,7 @@
 
 The simulation supports two resource-arbitration policies per dongle via a custom min-heap priority queue:
 - **FIFO (`fifo`)**: Grants access to waiting coders strictly in request arrival order.
-- **EDF (`edf`)**: Earliest Deadline First — prioritizes the coder whose burnout deadline (`last_compile_start + time_to_burnout`) is nearest, guaranteeing starvation-free execution under feasible parameters.
+- **EDF (`edf`)**: Earliest Deadline First, prioritizes the coder whose burnout deadline (`last_compile_start + time_to_burnout`) is nearest, guaranteeing starvation-free execution under feasible parameters.
 
 ## Instructions
 
@@ -99,4 +99,4 @@ Each coder runs in its own POSIX thread (`pthread_create`), coordinated by a ded
 - **Debugging & Verification Tools:**
   - Valgrind (`memcheck` and `helgrind`) for memory leak verification and data-race / lock-order validation.
 - **AI Usage:**
-  - AI assistance was used as a thought partner to analyze concurrency trade-offs, diagnose scheduler edge cases under tight `edf`/`fifo` deadlines, review Helgrind reports, and structure this `README.md` documentation.
+  - AI assistance was used as a to analyze concurrency trade-offs, diagnose scheduler edge cases under tight `edf`/`fifo` deadlines, review Helgrind reports, and structure this `README.md` documentation.
